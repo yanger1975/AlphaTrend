@@ -1,0 +1,264 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// Based on AlphaTrend by © KivancOzbilgic
+// Minimal Pine Script v6 Strategy Baseline (Daily ETF / Equity Benchmark — Zero Extra Filters)
+
+//@version=6
+strategy(
+     "AlphaTrend Strategy",
+     shorttitle="AT Strat",
+     overlay=true,
+     initial_capital=100000,
+     default_qty_type=strategy.percent_of_equity,
+     default_qty_value=95,
+     commission_type=strategy.commission.percent,
+     commission_value=0.05,
+     slippage=1,
+     pyramiding=0,
+     calc_on_every_tick=false,
+     process_orders_on_close=false
+ )
+
+// ============================================================================
+// 1. Inputs (Original AlphaTrend + Minimal Strategy, HTF & Catastrophe Stop)
+// ============================================================================
+const string GRP_AT = "AlphaTrend Core"
+coeff        = input.float(1.0, "Multiplier", step=0.1, minval=0.1, group=GRP_AT)
+ap           = input.int(14, "Common Period", minval=1, group=GRP_AT)
+src          = input.source(close, "Source", group=GRP_AT)
+noVolumeData = input.bool(true, "Change calculation (no volume data / ETF RSI)?", group=GRP_AT)
+showSignals  = input.bool(true, "Show BUY/SELL Labels", group=GRP_AT)
+
+const string GRP_STRAT = "Strategy Controls"
+signalMode    = input.string("Original Cross", "Signal Mode", options=["Original Cross", "Price vs AlphaTrend"], group=GRP_STRAT)
+tradeDir      = input.string("Long Only", "Trade Direction", options=["Long Only", "Both", "Short Only"], group=GRP_STRAT)
+useDateFilter = input.bool(false, "Enable Backtest Date Range", group=GRP_STRAT)
+btStartTime   = input.time(timestamp("2018-01-01 00:00 +0000"), "Start Date", group=GRP_STRAT)
+btEndTime     = input.time(timestamp("2099-12-31 23:59 +0000"), "End Date", group=GRP_STRAT)
+
+const string GRP_EXT = "External Signal Source (Optional)"
+useExtSymbol = input.bool(false, "Use External Signal Symbol", group=GRP_EXT, tooltip="Compute AlphaTrend on an underlying 1x ETF (e.g. SPY, QQQ, 0050) while executing orders on this chart's leveraged ETF.")
+extSymbol    = input.symbol("", "Signal Symbol", group=GRP_EXT)
+
+const string GRP_HTF = "HTF Trend Protection (Optional)"
+useHtfFilter = input.bool(false, "Enable HTF Protection", group=GRP_HTF, tooltip="Only allow entries aligned with the previous closed Higher Timeframe (HTF) AlphaTrend direction. Strictly non-repainting (no lookahead).")
+htfTimeframe = input.timeframe("D", "HTF Timeframe", group=GRP_HTF, tooltip="Higher timeframe used to filter chart signals (e.g. D for 1H charts, W for 1D charts).")
+showHtfBg    = input.bool(false, "Show HTF Trend Background", group=GRP_HTF)
+
+const string GRP_RISK = "Catastrophe Stop (Optional)"
+useAtrStop  = input.bool(false, "Enable ATR Catastrophe Stop", group=GRP_RISK)
+atrStopMult = input.float(3.5, "Stop ATR Multiplier", step=0.5, minval=1.0, group=GRP_RISK)
+
+const string GRP_VOL = "Volatility Sizing (Optional)"
+useVolSizing   = input.bool(false, "Enable Volatility Sizing", group=GRP_VOL, tooltip="Dynamically scales position size by Target Daily Vol / Current ATR%. Calm regimes allocate up to Max Position %; high-volatility regimes automatically scale down.")
+targetDailyVol = input.float(2.0, "Target Daily Volatility (%)", step=0.25, minval=0.25, maxval=10.0, group=GRP_VOL)
+maxPosPct      = input.float(95.0, "Max Position Size (%)", step=5.0, minval=10.0, maxval=100.0, group=GRP_VOL)
+minPosPct      = input.float(20.0, "Min Position Size (%)", step=5.0, minval=5.0, maxval=100.0, group=GRP_VOL)
+
+bool allowLong   = tradeDir == "Long Only" or tradeDir == "Both"
+bool allowShort  = tradeDir == "Short Only" or tradeDir == "Both"
+bool inDateRange = not useDateFilter or (time >= btStartTime and time <= btEndTime)
+bool pastEndDate = useDateFilter and time > btEndTime
+bool isExtActive = useExtSymbol and extSymbol != ""
+string sigSym    = isExtActive ? extSymbol : syminfo.tickerid
+
+// ============================================================================
+// 2. Core AlphaTrend Calculation (Supports Local or External Underlying Symbol)
+// ============================================================================
+f_calcAlphaTrend() =>
+    float _atr = ta.sma(ta.tr, ap)
+    float _upT = low  - _atr * coeff
+    float _dnT = high + _atr * coeff
+    float _osc = noVolumeData ? ta.rsi(src, ap) : ta.mfi(hlc3, ap)
+
+    var float _at = na
+    if not na(_atr) and not na(_osc)
+        bool _isBull = _osc >= 50.0
+        float _prev  = nz(_at[1], _isBull ? _upT : _dnT)
+        _at := _isBull ? (_upT < _prev ? _prev : _upT) : (_dnT > _prev ? _prev : _dnT)
+
+    bool _rawBuy  = ta.crossover(_at, _at[2])
+    bool _rawSell = ta.crossunder(_at, _at[2])
+
+    var int _lastDir = 0
+    bool _buyTrig  = _rawBuy  and _lastDir != 1
+    bool _sellTrig = _rawSell and _lastDir != -1
+
+    if _buyTrig
+        _lastDir := 1
+    else if _sellTrig
+        _lastDir := -1
+
+    bool _pAbove  = not na(_at) and close > _at
+    bool _pBelow  = not na(_at) and close < _at
+    bool _trendUp = _at > _at[2] ? true : _at < _at[2] ? false : _at[1] > _at[3]
+
+    [_at, _at[2], _buyTrig, _sellTrig, _pAbove, _pBelow, _trendUp]
+
+// Non-repainting HTF direction (returns previous closed HTF bar's AlphaTrend state: 1=Bull, -1=Bear, 0=Init)
+f_calcHtfTrend() =>
+    float _atr = ta.sma(ta.tr, ap)
+    float _upT = low  - _atr * coeff
+    float _dnT = high + _atr * coeff
+    float _osc = noVolumeData ? ta.rsi(src, ap) : ta.mfi(hlc3, ap)
+
+    var float _at = na
+    if not na(_atr) and not na(_osc)
+        bool _isBull = _osc >= 50.0
+        float _prev  = nz(_at[1], _isBull ? _upT : _dnT)
+        _at := _isBull ? (_upT < _prev ? _prev : _upT) : (_dnT > _prev ? _prev : _dnT)
+
+    bool _rawBuy  = ta.crossover(_at, _at[2])
+    bool _rawSell = ta.crossunder(_at, _at[2])
+
+    var int _lastDir = 0
+    bool _buyTrig  = _rawBuy  and _lastDir != 1
+    bool _sellTrig = _rawSell and _lastDir != -1
+
+    if _buyTrig
+        _lastDir := 1
+    else if _sellTrig
+        _lastDir := -1
+
+    var int _priceDir = 0
+    if not na(_at) and close > _at
+        _priceDir := 1
+    else if not na(_at) and close < _at
+        _priceDir := -1
+
+    int _dir = signalMode == "Price vs AlphaTrend" ? _priceDir : _lastDir
+    _dir[1]
+
+[alphaTrend, alphaTrend2, origBuyTrigger, origSellTrigger, priceAboveAT, priceBelowAT, isTrendUp] = request.security(
+     sigSym,
+     timeframe.period,
+     f_calcAlphaTrend(),
+     gaps=barmerge.gaps_off,
+     lookahead=barmerge.lookahead_off
+ )
+
+// Always compute closed HTF state using official TradingView non-repainting pattern ([1] + lookahead_on)
+int htfDirRaw = request.security(
+     sigSym,
+     htfTimeframe,
+     f_calcHtfTrend(),
+     gaps=barmerge.gaps_off,
+     lookahead=barmerge.lookahead_on
+ )
+
+bool htfBull  = not useHtfFilter or htfDirRaw == 1
+bool htfBear  = not useHtfFilter or htfDirRaw == -1
+bool canLong  = allowLong  and htfBull
+bool canShort = allowShort and htfBear
+
+// Always compute ATR on the traded chart symbol for catastrophe stop-loss & volatility sizing
+float chartAtr = ta.sma(ta.tr, ap)
+float atrPct   = close > 0.0 and not na(chartAtr) ? (chartAtr / close) * 100.0 : na
+
+float effMaxPct = math.max(minPosPct, maxPosPct)
+float rawVolPct = (not na(atrPct) and atrPct > 0.0) ? (targetDailyVol / atrPct) * 100.0 : effMaxPct
+float allocPct  = useVolSizing ? math.max(minPosPct, math.min(effMaxPct, rawVolPct)) : 95.0
+
+f_calcVolQty(float pct) =>
+    float pv    = syminfo.pointvalue > 0.0 ? syminfo.pointvalue : 1.0
+    float cash  = math.max(strategy.equity, 0.0) * (pct / 100.0)
+    float denom = close * pv
+    float raw   = denom > 0.0 ? cash / denom : 0.0
+    raw >= 1.0 ? math.floor(raw) : raw
+
+float orderQty = useVolSizing ? f_calcVolQty(allocPct) : na
+
+bool usePriceMode = signalMode == "Price vs AlphaTrend"
+
+// ============================================================================
+// 3. Catastrophe Stop State (Fixed at Entry Price +/- atrStopMult * Chart ATR)
+// ============================================================================
+var float activeStop = na
+if strategy.position_size == 0
+    activeStop := na
+else if strategy.position_size > 0 and strategy.position_size[1] <= 0
+    activeStop := strategy.position_avg_price - nz(chartAtr[1], chartAtr) * atrStopMult
+else if strategy.position_size < 0 and strategy.position_size[1] >= 0
+    activeStop := strategy.position_avg_price + nz(chartAtr[1], chartAtr) * atrStopMult
+
+// ============================================================================
+// 4. Order Execution (Confirmed Bar Close -> Next Bar Open Fill)
+// ============================================================================
+bool hasValidQty = not useVolSizing or orderQty > 0.0
+
+if barstate.isconfirmed
+    if pastEndDate
+        if strategy.position_size != 0
+            strategy.close_all(comment="Date Range End")
+    else if inDateRange
+        bool enteredLongThisBar  = false
+        bool enteredShortThisBar = false
+
+        if usePriceMode
+            if priceAboveAT
+                if canLong and strategy.position_size <= 0 and hasValidQty
+                    strategy.entry("Long", strategy.long, qty=orderQty, comment="AT Price Buy")
+                    enteredLongThisBar := true
+                    if useAtrStop and not na(chartAtr)
+                        strategy.exit("Long Stop", from_entry="Long", stop=close - chartAtr * atrStopMult, comment="ATR Stop")
+                else if not canLong and strategy.position_size < 0
+                    strategy.close("Short", comment="AT Price Exit")
+            else if priceBelowAT
+                if canShort and strategy.position_size >= 0 and hasValidQty
+                    strategy.entry("Short", strategy.short, qty=orderQty, comment="AT Price Sell")
+                    enteredShortThisBar := true
+                    if useAtrStop and not na(chartAtr)
+                        strategy.exit("Short Stop", from_entry="Short", stop=close + chartAtr * atrStopMult, comment="ATR Stop")
+                else if not canShort and strategy.position_size > 0
+                    strategy.close("Long", comment="AT Price Exit")
+        else
+            if origBuyTrigger
+                if canLong and hasValidQty
+                    strategy.entry("Long", strategy.long, qty=orderQty, comment="AT Buy")
+                    enteredLongThisBar := true
+                    if useAtrStop and not na(chartAtr)
+                        strategy.exit("Long Stop", from_entry="Long", stop=close - chartAtr * atrStopMult, comment="ATR Stop")
+                else if strategy.position_size < 0
+                    strategy.close("Short", comment="AT Buy Exit")
+            else if origSellTrigger
+                if canShort and hasValidQty
+                    strategy.entry("Short", strategy.short, qty=orderQty, comment="AT Sell")
+                    enteredShortThisBar := true
+                    if useAtrStop and not na(chartAtr)
+                        strategy.exit("Short Stop", from_entry="Short", stop=close + chartAtr * atrStopMult, comment="ATR Stop")
+                else if strategy.position_size > 0
+                    strategy.close("Long", comment="AT Sell Exit")
+
+        // Force-close existing position if HTF regime flips against it (and no reverse entry fired this bar)
+        if useHtfFilter
+            if strategy.position_size > 0 and not htfBull and not enteredShortThisBar
+                strategy.close("Long", comment="HTF Exit")
+            else if strategy.position_size < 0 and not htfBear and not enteredLongThisBar
+                strategy.close("Short", comment="HTF Exit")
+
+    // Maintain locked ATR catastrophe stop while position is open
+    if useAtrStop and not na(activeStop)
+        if strategy.position_size > 0
+            strategy.exit("Long Stop", from_entry="Long", stop=activeStop, comment="ATR Stop")
+        else if strategy.position_size < 0
+            strategy.exit("Short Stop", from_entry="Short", stop=activeStop, comment="ATR Stop")
+
+// ============================================================================
+// 5. Visuals (Auto-Hide Price Lines When Using External Signal Symbol)
+// ============================================================================
+color trendColor = isTrendUp ? #00E60F : #80000B
+color htfBgColor = (showHtfBg and useHtfFilter and not na(htfDirRaw) and htfDirRaw != 0) ? color.new(htfBull ? #00E60F : #80000B, 92) : na
+
+p1 = plot(isExtActive ? na : alphaTrend,  color=color.new(#0022FC, 0), linewidth=3, title="AlphaTrend")
+p2 = plot(isExtActive ? na : alphaTrend2, color=color.new(#FC0400, 0), linewidth=3, title="AlphaTrend [2]")
+fill(p1, p2, color=isExtActive ? na : color.new(trendColor, 75), title="Trend Fill")
+bgcolor(not na(htfBgColor) ? htfBgColor : (isExtActive ? color.new(trendColor, 92) : na), title="Trend / HTF Background")
+
+plot(useAtrStop ? activeStop : na, color=color.new(color.orange, 15), style=plot.style_linebr, linewidth=2, title="ATR Catastrophe Stop")
+plot(allocPct, title="Alloc %", display=display.status_line + display.data_window)
+plot(atrPct,   title="ATR %",   display=display.status_line + display.data_window)
+
+bool plotBuy  = (usePriceMode ? (priceAboveAT and not priceAboveAT[1]) : origBuyTrigger) and htfBull
+bool plotSell = (usePriceMode ? (priceBelowAT and not priceBelowAT[1]) : origSellTrigger) and htfBear
+
+plotshape(showSignals and plotBuy,  title="BUY",  text="BUY",  location=location.belowbar, style=shape.labelup,   size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(showSignals and plotSell, title="SELL", text="SELL", location=location.abovebar, style=shape.labeldown, size=size.tiny, color=color.red,   textcolor=color.white)

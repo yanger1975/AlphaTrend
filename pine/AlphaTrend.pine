@@ -1,0 +1,47 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// author © KivancOzbilgic
+// developer © KivancOzbilgic
+// Pine Script v6 port (faithful to official open-source AlphaTrend indicator)
+
+//@version=6
+indicator("AlphaTrend", shorttitle="AT", overlay=true, format=format.price, precision=2)
+
+coeff        = input.float(1.0, "Multiplier", step=0.1, minval=0.1)
+ap           = input.int(14, "Common Period", minval=1)
+src          = input.source(close, "Source")
+showSignals  = input.bool(true, "Show Signals?")
+noVolumeData = input.bool(false, "Change calculation (no volume data)?")
+
+atrVal = ta.sma(ta.tr, ap)
+upT    = low  - atrVal * coeff
+downT  = high + atrVal * coeff
+
+float oscVal = noVolumeData ? ta.rsi(src, ap) : ta.mfi(hlc3, ap)
+
+var float alphaTrend = 0.0
+alphaTrend := (oscVal >= 50) ?
+     (upT < nz(alphaTrend[1]) ? nz(alphaTrend[1]) : upT) :
+     (downT > nz(alphaTrend[1]) ? nz(alphaTrend[1]) : downT)
+
+color1 = alphaTrend > alphaTrend[2] ? #00E60F :
+         alphaTrend < alphaTrend[2] ? #80000B :
+         alphaTrend[1] > alphaTrend[3] ? #00E60F : #80000B
+
+k1 = plot(alphaTrend, color=color.new(#0022FC, 0), linewidth=3, title="AlphaTrend")
+k2 = plot(alphaTrend[2], color=color.new(#FC0400, 0), linewidth=3, title="AlphaTrend [2]")
+
+fill(k1, k2, color=color.new(color1, 70), title="Trend Fill")
+
+buySignalk  = ta.crossover(alphaTrend, alphaTrend[2])
+sellSignalk = ta.crossunder(alphaTrend, alphaTrend[2])
+
+k1Bars = ta.barssince(buySignalk)
+k2Bars = ta.barssince(sellSignalk)
+o1Bars = ta.barssince(buySignalk[1])
+o2Bars = ta.barssince(sellSignalk[1])
+
+plotshape(buySignalk and showSignals and o1Bars > k2Bars ? alphaTrend[2] * 0.9999 : na, title="BUY", text="BUY", location=location.belowbar, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(sellSignalk and showSignals and o2Bars > k1Bars ? alphaTrend[2] * 1.0001 : na, title="SELL", text="SELL", location=location.abovebar, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+alertcondition(buySignalk, title="Buy Signal", message="AlphaTrend Buy")
+alertcondition(sellSignalk, title="Sell Signal", message="AlphaTrend Sell")

@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AlphaTrend 日線策略與多資產組合實測分析報告</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
+      --good: #15803d;
+      --good-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.7;
+      font-size: 15px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      max-width: 1420px;
+      margin: 0 auto;
+      gap: 24px;
+      padding: 24px;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 18px;
+      box-shadow: var(--shadow);
+      max-height: calc(100vh - 48px);
+      overflow-y: auto;
+    }
+
+    .sidebar-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 0 0 12px 0;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .toc li {
+      margin-bottom: 4px;
+    }
+
+    .toc a {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13.5px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .toc a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .toc-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-right: 6px;
+    }
+
+    /* Main Content */
+    .main {
+      min-width: 0;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 58%, #0f766e 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 32px 36px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px 0;
+      font-size: 28px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-sub {
+      margin: 0 0 18px 0;
+      color: rgba(255, 255, 255, 0.86);
+      font-size: 15px;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12.5px;
+      color: #f8fafc;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      border-top: 4px solid var(--primary);
+    }
+
+    .kpi-card.teal { border-top-color: var(--accent); }
+    .kpi-card.green { border-top-color: var(--good); }
+    .kpi-card.amber { border-top-color: var(--warn); }
+
+    .kpi-label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+      margin-bottom: 6px;
+    }
+
+    .kpi-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* Section Card */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+
+    .section-header h2 {
+      margin: 0;
+      font-size: 20px;
+      color: #0f172a;
+    }
+
+    .back-top {
+      font-size: 12.5px;
+      color: var(--primary);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .back-top:hover {
+      text-decoration: underline;
+    }
+
+    h3 {
+      font-size: 16px;
+      color: #1e3a8a;
+      margin: 20px 0 10px 0;
+    }
+
+    p {
+      margin: 0 0 12px 0;
+    }
+
+    ul, ol {
+      margin: 0 0 14px 0;
+      padding-left: 22px;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: "Cascadia Code", "Consolas", monospace;
+      font-size: 13px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 14px 0 18px 0;
+      border-left: 4px solid var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .callout.good {
+      border-left-color: var(--good);
+      background: #f0fdf4;
+    }
+
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: #fffbeb;
+    }
+
+    .callout.bad {
+      border-left-color: var(--bad);
+      background: #fef2f2;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 12px 0 18px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    thead th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      text-align: right;
+      padding: 10px 12px;
+      border-bottom: 2px solid var(--border);
+      white-space: nowrap;
+    }
+
+    thead th:first-child {
+      text-align: left;
+    }
+
+    tbody td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    tbody td:first-child {
+      text-align: left;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    tr.row-win {
+      background: #f0fdf4;
+    }
+
+    tr.row-win:hover {
+      background: #dcfce7;
+    }
+
+    tr.row-warn {
+      background: #fffbeb;
+    }
+
+    tr.row-bad {
+      background: #fef2f2;
+    }
+
+    tr.row-ref td {
+      color: var(--text-muted);
+      background: #f8fafc;
+      font-style: italic;
+    }
+
+    .num-good {
+      color: var(--good);
+      font-weight: 700;
+    }
+
+    .num-bad {
+      color: var(--bad);
+      font-weight: 700;
+    }
+
+    .num-warn {
+      color: var(--warn);
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .badge-win { background: var(--good-bg); color: var(--good); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-bad { background: var(--bad-bg); color: var(--bad); }
+    .badge-info { background: var(--primary-soft); color: var(--primary); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 12px 0;
+    }
+
+    .mini-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+
+    .mini-box h4 {
+      margin: 0 0 8px 0;
+      font-size: 14.5px;
+      color: #0f172a;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      padding: 12px 0 28px 0;
+    }
+
+    @media (max-width: 1040px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .hero {
+        padding: 24px 20px;
+      }
+      .section {
+        padding: 20px 16px;
+      }
+    }
+  </style>
+</head>
+<body id="top">
+  <div class="layout">
+    <!-- Left Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-title">報告目錄</div>
+      <ul class="toc">
+        <li><a href="#sec-1"><span class="toc-tag">01</span>研究背景與設計原則</a></li>
+        <li><a href="#sec-2"><span class="toc-tag">02</span>SPMO 結構診斷與 A/B 測試</a></li>
+        <li><a href="#sec-3"><span class="toc-tag">03</span>4 大 1x ETF 跨市場盲測</a></li>
+        <li><a href="#sec-4"><span class="toc-tag">04</span>3 檔 2x 槓桿 ETF 盲測</a></li>
+        <li><a href="#sec-5"><span class="toc-tag">05</span>MAE 與 ATR 停損懸崖警示</a></li>
+        <li><a href="#sec-6"><span class="toc-tag">06</span>原型 1x 訊號控管 2x ETF</a></li>
+        <li><a href="#sec-7"><span class="toc-tag">07</span>對決驗證：ST-AI 與逆波動縮倉</a></li>
+        <li><a href="#sec-8"><span class="toc-tag">08</span>多資產組合與再平衡實測</a></li>
+        <li><a href="#sec-9"><span class="toc-tag">09</span>最終定版建議與執行指南</a></li>
+      </ul>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Hero -->
+      <header class="hero">
+        <h1>AlphaTrend 日線策略與多資產組合實測分析報告</h1>
+        <p class="hero-sub">從單一 ETF 零調參跨市場盲測，到 2x 槓桿訊號分離與低相關多資產定期再平衡之完整量化驗證</p>
+        <div class="hero-meta">
+          <span class="meta-pill">日期：2026-12-25</span>
+          <span class="meta-pill">平台：TradingView Pine v6 &amp; Python (yfinance Adjusted Price)</span>
+          <span class="meta-pill">核心參數：AP=14, Coeff=1.0, RSI, Original Cross</span>
+          <span class="meta-pill">回測最長跨度：33.8 年 (1993–2026)</span>
+        </div>
+      </header>
+
+      <!-- Top KPIs -->
+      <section class="kpi-grid">
+        <div class="kpi-card green">
+          <div class="kpi-label">7 檔跨市場零調參 Profit Factor</div>
+          <div class="kpi-value">2.11 – 2.92</div>
+          <div class="kpi-desc">橫跨 1x 與 2x 美股／台股 ETF，全數過關無過擬合</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label">近 10 年黃金配置 CAGR（60/20/20 季平衡）</div>
+          <div class="kpi-value">+17.88%</div>
+          <div class="kpi-desc">QLD(ByQQQ)+GLD+IEF+BIL，盤中 MDD 僅 24.23%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">近 10 年極致風控 Sharpe（50/25/25 季平衡）</div>
+          <div class="kpi-value">1.106</div>
+          <div class="kpi-desc">Sortino 0.996，盤中 MDD 壓低至 21.12%</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-label">20 年長週期 Calmar（50/25/25 不再平衡）</div>
+          <div class="kpi-value">0.438</div>
+          <div class="kpi-desc">CAGR +13.63%、盤中 MDD 31.14%（對照 QQQ B&amp;H 54.3%）</div>
+        </div>
+      </section>
+
+      <!-- Section 1 -->
+      <section class="section" id="sec-1">
+        <div class="section-header">
+          <h2>01. 研究背景與設計原則</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>本研究以<strong>嚴格避免參數耦合與過度擬合</strong>為最高原則，在評估多款 TradingView 公開指標（包含 <code>Lorentzian Classification</code>、<code>OTT</code>、<code>SuperTrend AI</code> 與 <code>AlphaTrend</code>）後，選定 <strong>AlphaTrend（原作者 © KivancOzbilgic）</strong> 作為日線級別基準策略：</p>
+        <ul>
+          <li><strong>極低自由度</strong>：核心僅有 2 個具物理意義的數值參數——共同週期 <code>AP = 14</code> 與 ATR 倍數 <code>coeff = 1.0</code>。</li>
+          <li><strong>內建波動率自適應</strong>：相較 <code>OTT</code> 採用寫死的固定百分比，<code>AlphaTrend</code> 透過 <code>ATR(14) × coeff</code> 自動縮放通道，能直接跨 1x 與 2x ETF 運作。</li>
+          <li><strong>公平執行與無重繪保證</strong>：所有 TradingView 與 Python 回測皆嚴格執行<strong>日線收盤確認訊號、次日開盤成交</strong>（<code>barstate.isconfirmed</code> / <code>lookahead_off</code>），預設 <code>Long Only</code>、<code>95%</code> 權益倉位、<code>0.05%</code> 單邊手續費，且 Python 端全面使用 <code>yfinance auto_adjust=True</code> 還原權息 <strong>Adjusted Price</strong>（完整計入股息與美債利息）。</li>
+        </ul>
+        <div class="callout">
+          <div class="callout-title">對應核心程式碼</div>
+          TradingView 指標與策略：<code>docs/AlphaTrend/AlphaTrend.pine</code>、<code>docs/AlphaTrend/AlphaTrend_Strategy.pine</code><br>
+          Python 單標的與多資產組合引擎：<code>src/alphatrend/</code>（含 <code>portfolio.py</code>）、<code>run_alphatrend_portfolio.py</code>
+        </div>
+      </section>
+
+      <!-- Section 2 -->
+      <section class="section" id="sec-2">
+        <div class="section-header">
+          <h2>02. 階段一：SPMO 結構診斷與 A/B 測試</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>第一輪以 <code>AMEX:SPMO</code> 日線進行結構診斷，迅速定位原版指標套用於 ETF 時的三個關鍵差異：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>測試組合</th>
+                <th>總報酬</th>
+                <th>CAGR</th>
+                <th>收盤 MDD</th>
+                <th>盤中 MDD</th>
+                <th>Profit Factor</th>
+                <th>勝率 / 賺賠比</th>
+                <th>交易數 / 持倉</th>
+                <th>手續費</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-bad">
+                <td>舊版：MFI + Original Cross (100%)</td>
+                <td>+26.90%</td>
+                <td>+2.15%</td>
+                <td>20.36%</td>
+                <td>21.82%</td>
+                <td>1.767</td>
+                <td>35.0% / 3.28</td>
+                <td>20 筆 / 36 天</td>
+                <td>$3,161</td>
+              </tr>
+              <tr class="row-win">
+                <td>_01：RSI + Original Cross (95%) <span class="badge badge-win">勝出基準</span></td>
+                <td class="num-good">+209.91%</td>
+                <td class="num-good">+10.62%</td>
+                <td class="num-good">15.63%</td>
+                <td class="num-good">19.05%</td>
+                <td class="num-good">2.683</td>
+                <td>48.8% / 2.82</td>
+                <td>41 筆 / 40 天</td>
+                <td>$7,395</td>
+              </tr>
+              <tr class="row-warn">
+                <td>_02：RSI + Price vs AlphaTrend</td>
+                <td>+63.41%</td>
+                <td>+4.48%</td>
+                <td>19.59%</td>
+                <td>24.60%</td>
+                <td>1.263</td>
+                <td>39.0% / 1.97</td>
+                <td class="num-bad">205 筆 / 8 天</td>
+                <td class="num-bad">$25,688</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout good">
+          <div class="callout-title">階段一關鍵結論</div>
+          <ol>
+            <li><strong>ETF 日線必開 <code>noVolumeData = true</code>（純價格 RSI 取代 MFI）</strong>：ETF 成交量受申贖與做市商干擾，原版 <code>MFI</code> 導致 9.4 年出現 4 段長達 11～13 個月的踏空空手期；改用 <code>RSI</code> 後報酬暴增近 8 倍且於 2020-02-25 精準逃頂。</li>
+            <li><strong>保留 <code>Original Cross</code>（<code>AT</code> 交 <code>AT[2]</code>）</strong>：直接以收盤價破線進出（<code>_02</code>）會因 1x ATR 過窄造成 5 倍過度洗盤，手續費激增且切碎主升段。</li>
+            <li><strong>預設倉位設為 <code>95%</code></strong>：預留現金緩衝，徹底消除 100% 滿倉搭配手續費與開盤跳空觸發的假 <code>Margin Call</code>。</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Section 3 -->
+      <section class="section" id="sec-3">
+        <div class="section-header">
+          <h2>03. 階段二：4 大 1x 原型 ETF 跨市場盲測（零調參）</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>固定使用勝出基準（<code>AP=14, coeff=1.0, RSI, Original Cross, Long Only</code>），<strong>完全不調整任何參數</strong>，橫跨美股與台股 4 檔代表性 ETF 進行 10～34 年長週期盲測：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>標的（回測年數）</th>
+                <th>Profit Factor</th>
+                <th>勝率</th>
+                <th>賺賠比</th>
+                <th>贏／輸持倉天數</th>
+                <th>收盤 MDD</th>
+                <th>盤中 MDD</th>
+                <th>策略 CAGR</th>
+                <th>總報酬 vs B&amp;H</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-win">
+                <td>AMEX:SPMO (10.8 年)</td>
+                <td class="num-good">2.683</td>
+                <td>48.78%</td>
+                <td>2.82</td>
+                <td>66 / 15 天</td>
+                <td class="num-good">15.63%</td>
+                <td class="num-good">19.05%</td>
+                <td>+10.62%</td>
+                <td>+210% vs +483%</td>
+              </tr>
+              <tr class="row-win">
+                <td>NASDAQ:QQQ (27.7 年)</td>
+                <td class="num-good">2.349</td>
+                <td>50.98%</td>
+                <td>2.26</td>
+                <td>67 / 19 天</td>
+                <td class="num-good">10.60%</td>
+                <td>37.01%</td>
+                <td>+6.85%</td>
+                <td>+532% vs +1356%</td>
+              </tr>
+              <tr class="row-win">
+                <td>AMEX:SPY (33.8 年)</td>
+                <td class="num-good">2.663</td>
+                <td>52.99%</td>
+                <td>2.36</td>
+                <td>73 / 22 天</td>
+                <td>28.46%</td>
+                <td>30.47%</td>
+                <td>+6.82%</td>
+                <td>+837% vs +2896%</td>
+              </tr>
+              <tr class="row-win">
+                <td>TWSE:0050 (21.4 年)</td>
+                <td class="num-good">2.107</td>
+                <td>39.81%</td>
+                <td>3.19</td>
+                <td>55 / 18 天</td>
+                <td class="num-good">11.71%</td>
+                <td>39.34%</td>
+                <td>+6.11%</td>
+                <td>+258% vs +1328%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li><strong>跨市場結構一致</strong>：4 檔橫跨 1993～2026（含 2000 泡沫、2008 海嘯、2020 疫情、2022 熊市），<strong>Profit Factor 全數超過 2.10</strong>，且贏家平均抱單天數皆為輸家的 3～4 倍，獲利高度分散（最大單筆僅佔總毛利 9.9%～18.2%）。</li>
+          <li><strong>1x 報酬落後 Buy &amp; Hold 的結構原因</strong>：策略約有 <strong>60%～67% 時間在場、33%～40% 時間空手（0% 報酬）</strong>。這直接催生了後續「2x 槓桿互補」與「多資產＋短債生息」兩大進化方向。</li>
+        </ul>
+      </section>
+
+      <!-- Section 4 -->
+      <section class="section" id="sec-4">
+        <div class="section-header">
+          <h2>04. 階段三：3 檔 2x 槓桿 ETF 盲測（SSO / QLD / 00631L）</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>利用「65% 高勝率在場時間 × 2x 槓桿（等效市場曝險 ~1.3x）＋ 35% 空手躲避熊市波動耗損」的互補結構，以完全相同參數盲測 3 檔 2x ETF：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>2x ETF（回測年數）</th>
+                <th>策略 CAGR</th>
+                <th>策略總報酬</th>
+                <th>Profit Factor</th>
+                <th>勝率 / 賺賠比</th>
+                <th>收盤 MDD</th>
+                <th>盤中 MDD</th>
+                <th>單筆最大虧損</th>
+                <th>Sortino</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-win">
+                <td>AMEX:SSO (20.4 年，含 2008)</td>
+                <td class="num-good">+11.54%</td>
+                <td>+841.2%</td>
+                <td class="num-good">2.304</td>
+                <td>50.7% / 2.25</td>
+                <td>6.63%</td>
+                <td>37.14%</td>
+                <td>-16.01%</td>
+                <td>0.400</td>
+              </tr>
+              <tr class="row-win">
+                <td>AMEX:QLD (20.4 年，含 2008)</td>
+                <td class="num-good">+13.40%</td>
+                <td>+1,221.4%</td>
+                <td class="num-good">2.393</td>
+                <td>49.4% / 2.46</td>
+                <td>9.04%</td>
+                <td class="num-warn">53.74%</td>
+                <td class="num-warn">-21.36%</td>
+                <td>0.335</td>
+              </tr>
+              <tr class="row-win">
+                <td>TWSE:00631L (12.1 年)</td>
+                <td class="num-good">+20.46%</td>
+                <td>+861.3%</td>
+                <td class="num-good">2.917</td>
+                <td>43.1% / 3.85</td>
+                <td>17.80%</td>
+                <td>36.83%</td>
+                <td>-18.04%</td>
+                <td class="num-good">0.651</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <div class="callout-title">實戰風控提醒</div>
+          7 檔跨市場 ETF（4 檔 1x + 3 檔 2x）全部在零調參下維持 <strong>PF 2.11～2.92</strong>。但評估實盤承受度時，務必以<strong>盤中最大回撤（Intrabar MDD：37%～54%）</strong>為準，不可只看平倉結算的收盤回撤。
+        </div>
+      </section>
+
+      <!-- Section 5 -->
+      <section class="section" id="sec-5">
+        <div class="section-header">
+          <h2>05. 階段四：MAE 分布與 ATR 停損「參數懸崖」警示</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>為檢驗是否應為各 ETF 加上硬停損限制肥尾虧損，先統計各檔贏家與輸家的盤中最大不利偏移（MAE），再實測不同倍數的 <code>ATR Catastrophe Stop</code>：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>組合</th>
+                <th>總報酬 / CAGR</th>
+                <th>Profit Factor</th>
+                <th>盤中 MDD</th>
+                <th>單筆最大虧損</th>
+                <th>ATR 停損觸發</th>
+                <th>結構判讀</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>00631L 無停損基準</td>
+                <td>+861.3% / +20.46%</td>
+                <td>2.917</td>
+                <td>36.83%</td>
+                <td>-18.04%</td>
+                <td>0 次</td>
+                <td>穩健基準</td>
+              </tr>
+              <tr>
+                <td>00631L ATR 4.0 / 2.5</td>
+                <td>+866.6% / +1101.9%</td>
+                <td>2.889</td>
+                <td>36.83%</td>
+                <td>-18.57%</td>
+                <td>4 次</td>
+                <td>4.0 高原區；2.5 臨界值</td>
+              </tr>
+              <tr class="row-bad">
+                <td>00631L ATR 2.0 <span class="badge badge-bad">懸崖</span></td>
+                <td class="num-bad">+620.0%（腰斬）</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td class="num-bad">誤殺主升段</td>
+              </tr>
+              <tr>
+                <td>QLD 無停損基準</td>
+                <td>+1221.4% / +13.40%</td>
+                <td>2.393</td>
+                <td>53.74%</td>
+                <td>-21.36%</td>
+                <td>0 次</td>
+                <td>穩健基準</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD ATR 3.5 / 3.0</td>
+                <td class="num-good">+1363.6% / +1738.2%</td>
+                <td class="num-good">2.442</td>
+                <td>51.87%</td>
+                <td>-21.82%</td>
+                <td>10 次</td>
+                <td>3.5 零誤殺贏家</td>
+              </tr>
+              <tr class="row-bad">
+                <td>QLD ATR 2.0 <span class="badge badge-bad">懸崖</span></td>
+                <td class="num-bad">+893.2%（腰斬）</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td class="num-bad">誤殺主升段</td>
+              </tr>
+              <tr>
+                <td>SSO 無停損 / ATR 4.0</td>
+                <td>+841.2% / +791.3%</td>
+                <td>2.304 / 2.239</td>
+                <td>37.14%</td>
+                <td>-16.01%</td>
+                <td>0 / 3 次</td>
+                <td>平緩高原區</td>
+              </tr>
+              <tr class="row-warn">
+                <td>SSO ATR 2.0</td>
+                <td>+1004.9% / +12.42%</td>
+                <td>2.508</td>
+                <td>33.80%</td>
+                <td>-11.55%</td>
+                <td>26 次</td>
+                <td>僅對 SSO 剛好避開洗盤</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout bad">
+          <div class="callout-title">關鍵防雷：嚴禁針對個別 ETF 硬調緊停損（Parameter Cliff）</div>
+          各檔最佳停損（SSO=2.0、00631L=2.5、QLD=3.0）僅是「剛好沒掃到歷史主升段大贏家」的臨界邊界，只要往左差 0.5 倍 ATR 淨利即腰斬。<strong>結論：維持 <code>ATR Stop = Off</code>（或僅放遠離懸崖的高原區 <code>3.5x</code> 當保險絲），改用「多資產分桶與倉位配置」控管回撤。</strong>
+        </div>
+      </section>
+
+      <!-- Section 6 -->
+      <section class="section" id="sec-6">
+        <div class="section-header">
+          <h2>06. 階段五：原型 1x 訊號控管 2x 槓桿 ETF（External Signal）</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>透過無未來函數的 <code>request.security(..., lookahead=barmerge.lookahead_off)</code>，以乾淨的 1x 原型指數計算 AlphaTrend 訊號、於次日開盤在 2x ETF 下單（以下三組 <code>By...</code> 均同時開啟 <code>ATR 3.5</code>）：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>組合</th>
+                <th>總報酬 / CAGR</th>
+                <th>Profit Factor</th>
+                <th>勝率 / 賺賠比</th>
+                <th>盤中 MDD</th>
+                <th>單筆最大虧損</th>
+                <th>Sortino</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>QLD 自算（ATR 3.5）</td>
+                <td>+1363.6% / +13.97%</td>
+                <td>2.442</td>
+                <td>49.4% / 2.51</td>
+                <td>51.87%</td>
+                <td>-21.82%</td>
+                <td>0.359</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD ByQQQ（ATR 3.5） <span class="badge badge-win">顯著勝出</span></td>
+                <td class="num-good">+1664.8% / +15.01%</td>
+                <td class="num-good">2.676</td>
+                <td class="num-good">50.7% / 2.61</td>
+                <td class="num-good">48.43%</td>
+                <td>-21.82%</td>
+                <td class="num-good">0.398</td>
+              </tr>
+              <tr>
+                <td>SSO 自算（無停損） vs BySPY (ATR 3.5)</td>
+                <td>+841.2% vs +742.8%</td>
+                <td>2.304 vs 2.352</td>
+                <td>50.7% vs 46.7%</td>
+                <td>37.14% vs 42.19%</td>
+                <td>-16.01%</td>
+                <td>0.400 vs 0.358</td>
+              </tr>
+              <tr>
+                <td>00631L 自算（無停損） vs By0050 (ATR 3.5)</td>
+                <td>+861.3% vs +855.3%</td>
+                <td>2.917 vs 2.780</td>
+                <td>43.1% vs 52.5%</td>
+                <td>36.83% vs 35.63%</td>
+                <td>-18.04% vs -23.04%</td>
+                <td>0.651 vs 0.622</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p><strong>定論</strong>：高波動科技股 2x（<code>QLD</code>）改用 1x 原型 <code>QQQ</code> 算訊號後，報酬、Profit Factor 與盤中 MDD 全面升級；大盤型 2x（<code>SSO</code>、<code>00631L</code>）則自算與原型算處於同一高原區。</p>
+      </section>
+
+      <!-- Section 7 -->
+      <section class="section" id="sec-7">
+        <div class="section-header">
+          <h2>07. 對決驗證：SuperTrend AI 與逆波動率縮倉（排除兩大彎路）</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>在 <code>AMEX:SPY</code> 長達 <strong>33.8 年（1993–2026）</strong>完全公平同條件下，我們進一步驗證了兩個常見進階想法，結果均證實<strong>純粹的 <code>AlphaTrend</code> 更強</strong>：</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SPY 33.8 年策略對決</th>
+                <th>總報酬 / CAGR</th>
+                <th>Profit Factor</th>
+                <th>勝率</th>
+                <th>交易次數</th>
+                <th>盤中 MDD</th>
+                <th>報酬 / MDD 比</th>
+                <th>Sortino</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-win">
+                <td>AlphaTrend 基準（固定 95%） <span class="badge badge-win">全面勝出</span></td>
+                <td class="num-good">+837.2% / +6.82%</td>
+                <td class="num-good">2.663</td>
+                <td class="num-good">52.99%</td>
+                <td>117 筆</td>
+                <td class="num-good">30.47%</td>
+                <td class="num-good">11.92</td>
+                <td class="num-good">0.340</td>
+              </tr>
+              <tr class="row-bad">
+                <td>SuperTrend AI [LuxAlgo] (Best Cluster)</td>
+                <td class="num-bad">+268.2% / +3.92%</td>
+                <td>1.580</td>
+                <td>44.27%</td>
+                <td class="num-bad">192 筆</td>
+                <td class="num-bad">38.11%</td>
+                <td>3.65</td>
+                <td>0.129</td>
+              </tr>
+              <tr class="row-warn">
+                <td>AlphaTrend + Volatility Sizing (Target 2%)</td>
+                <td class="num-warn">+648.7% / +6.11%</td>
+                <td>2.491</td>
+                <td>52.99%</td>
+                <td>117 筆</td>
+                <td>30.67%</td>
+                <td>9.91</td>
+                <td>0.298</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="grid-2">
+          <div class="mini-box">
+            <h4>為何淘汰 SuperTrend AI？</h4>
+            <p>K-means 依最近 10 根績效動態挑倍數（後視鏡追逐），導致大漲後倍數縮太緊、盤整時多出 75 筆洗盤交易；盤整後倍數又放太寬，急跌時反而比 AlphaTrend 更晚逃頂（MDD 38.1% vs 30.5%）。</p>
+          </div>
+          <div class="mini-box">
+            <h4>為何不用逆波動率縮倉？</h4>
+            <p>AlphaTrend 在崩盤期間已讓你空手；等到崩盤大底翻多（如 1998/10、2009/03、2020/04、2025/05），過去 14 天 ATR% 仍在高檔，逆波動率縮倉反而把全場最肥的 V 轉抄底單（贏家平均 +9.15%）砍成 40%～60% 輕倉！</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 8 -->
+      <section class="section" id="sec-8">
+        <div class="section-header">
+          <h2>08. 多資產低相關組合與再平衡實測（Python Adjusted Price）</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <p>使用 <code>src/alphatrend/portfolio.py</code> 搭配 <code>yfinance auto_adjust=True</code> 還原權息價格，針對低相關三資產（<strong>股票 + 黃金 <code>GLD</code> + 中期美債 <code>IEF</code></strong>，各桶空手自動停泊 <code>BIL</code> 短債收息；日報酬相關係數：股 vs 金 <code>+0.06</code>、股 vs 債 <code>-0.25</code>）進行<strong>優先輪動 vs 固定權重分桶 × 三種再平衡（不再平衡 / 每季 / 每年）</strong>完整實測。</p>
+
+        <h3>8.1 長週期 19.56 年實測（2007-06-01 ～ 2026-12-24，含 2008 金融海嘯）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>組合模式（空手泊 BIL）</th>
+                <th>總報酬</th>
+                <th>CAGR</th>
+                <th>收盤 MDD</th>
+                <th>盤中 MDD</th>
+                <th>Sharpe</th>
+                <th>Sortino</th>
+                <th>Calmar</th>
+                <th>再平衡</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>SSO 單獨 (+BIL)</td>
+                <td>+869.1%</td>
+                <td>+12.31%</td>
+                <td>38.80%</td>
+                <td>39.08%</td>
+                <td>0.672</td>
+                <td>0.573</td>
+                <td>0.315</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>SSO 優先輪動 (SSO→GLD→IEF→BIL)</td>
+                <td>+911.8%</td>
+                <td>+12.56%</td>
+                <td>38.20%</td>
+                <td>38.49%</td>
+                <td>0.646</td>
+                <td>0.598</td>
+                <td>0.326</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>SSO 固定 50/25/25 不再平衡</td>
+                <td>+470.2%</td>
+                <td>+9.31%</td>
+                <td>24.79%</td>
+                <td>26.70%</td>
+                <td>0.721</td>
+                <td>0.663</td>
+                <td>0.349</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-win">
+                <td>QQQ 固定 50/25/25 不再平衡 <span class="badge badge-info">極低回撤</span></td>
+                <td>+308.0%</td>
+                <td>+7.45%</td>
+                <td class="num-good">16.48%</td>
+                <td class="num-good">16.76%</td>
+                <td class="num-good">0.908</td>
+                <td class="num-good">0.839</td>
+                <td class="num-good">0.444</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 單獨 (+BIL)</td>
+                <td>+2166.0%</td>
+                <td>+17.29%</td>
+                <td>52.49%</td>
+                <td>53.16%</td>
+                <td>0.757</td>
+                <td>0.645</td>
+                <td>0.325</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-warn">
+                <td>QLD(ByQQQ) 優先輪動 (→GLD→IEF)</td>
+                <td>+2135.4%</td>
+                <td>+17.21%</td>
+                <td class="num-bad">58.98%</td>
+                <td class="num-bad">59.55%</td>
+                <td>0.731</td>
+                <td>0.673</td>
+                <td>0.289</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD(ByQQQ) 50/25/25 不再平衡 <span class="badge badge-win">長週期最優 Calmar</span></td>
+                <td class="num-good">+1118.6%</td>
+                <td class="num-good">+13.63%</td>
+                <td class="num-good">30.02%</td>
+                <td class="num-good">31.14%</td>
+                <td>0.809</td>
+                <td>0.741</td>
+                <td class="num-good">0.438</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 50/25/25 每季 / 每年再平衡</td>
+                <td>+645.7% / +659.4%</td>
+                <td>+10.82% / +10.92%</td>
+                <td>30.60% / 30.75%</td>
+                <td>31.06% / 31.21%</td>
+                <td class="num-good">0.834 / 0.823</td>
+                <td class="num-good">0.771 / 0.757</td>
+                <td>0.348 / 0.350</td>
+                <td>78 / 19</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD(ByQQQ) 60/20/20 不再平衡</td>
+                <td class="num-good">+1328.1%</td>
+                <td class="num-good">+14.56%</td>
+                <td>33.99%</td>
+                <td>34.45%</td>
+                <td>0.802</td>
+                <td>0.732</td>
+                <td>0.423</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 60/20/20 每季 / 每年再平衡</td>
+                <td>+857.7% / +873.1%</td>
+                <td>+12.24% / +12.33%</td>
+                <td>35.36% / 35.54%</td>
+                <td>35.87% / 36.05%</td>
+                <td>0.816 / 0.808</td>
+                <td>0.753 / 0.742</td>
+                <td>0.341 / 0.342</td>
+                <td>78 / 19</td>
+              </tr>
+              <tr class="row-ref">
+                <td>[參考] 1x QQQ Buy &amp; Hold</td>
+                <td>+1579.1%</td>
+                <td>+15.51%</td>
+                <td>53.40%</td>
+                <td>54.33%</td>
+                <td>0.754</td>
+                <td>0.714</td>
+                <td>0.285</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-ref">
+                <td>[參考] 2x QLD Buy &amp; Hold</td>
+                <td>+5589.6%</td>
+                <td>+22.94%</td>
+                <td>83.13%</td>
+                <td>83.25%</td>
+                <td>0.687</td>
+                <td>0.648</td>
+                <td>0.276</td>
+                <td>0</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>8.2 近 10 年實測（2017-01-03 ～ 2026-12-24，含 2020 疫情、2022 股債雙殺、2025 關稅震盪）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>組合模式（近 10 年，空手泊 BIL）</th>
+                <th>總報酬</th>
+                <th>CAGR</th>
+                <th>收盤 MDD</th>
+                <th>盤中 MDD</th>
+                <th>Sharpe</th>
+                <th>Sortino</th>
+                <th>Calmar</th>
+                <th>再平衡</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>QLD(ByQQQ) 單獨 (+BIL)</td>
+                <td>+1007.5%</td>
+                <td>+27.27%</td>
+                <td>34.22%</td>
+                <td>35.51%</td>
+                <td>1.060</td>
+                <td>0.865</td>
+                <td>0.768</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 50/25/25 不再平衡</td>
+                <td>+522.6%</td>
+                <td>+20.13%</td>
+                <td>27.87%</td>
+                <td>28.90%</td>
+                <td>1.026</td>
+                <td>0.915</td>
+                <td>0.697</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD(ByQQQ) 50/25/25 每季再平衡 <span class="badge badge-win">極致風控</span></td>
+                <td>+319.7%</td>
+                <td class="num-good">+15.47%</td>
+                <td class="num-good">20.41%</td>
+                <td class="num-good">21.12%</td>
+                <td class="num-good">1.106</td>
+                <td class="num-good">0.996</td>
+                <td>0.733</td>
+                <td>39</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 50/25/25 每年再平衡</td>
+                <td>+333.9%</td>
+                <td>+15.86%</td>
+                <td>24.44%</td>
+                <td>25.33%</td>
+                <td>1.084</td>
+                <td>0.968</td>
+                <td>0.626</td>
+                <td>9</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 60/20/20 不再平衡</td>
+                <td>+619.6%</td>
+                <td>+21.89%</td>
+                <td>29.68%</td>
+                <td>30.78%</td>
+                <td>1.033</td>
+                <td>0.916</td>
+                <td>0.711</td>
+                <td>0</td>
+              </tr>
+              <tr class="row-win">
+                <td>QLD(ByQQQ) 60/20/20 每季再平衡 <span class="badge badge-win">黃金平衡</span></td>
+                <td class="num-good">+415.8%</td>
+                <td class="num-good">+17.88%</td>
+                <td class="num-good">23.40%</td>
+                <td class="num-good">24.23%</td>
+                <td class="num-good">1.096</td>
+                <td class="num-good">0.985</td>
+                <td class="num-good">0.738</td>
+                <td>39</td>
+              </tr>
+              <tr>
+                <td>QLD(ByQQQ) 60/20/20 每年再平衡</td>
+                <td>+432.1%</td>
+                <td>+18.25%</td>
+                <td>26.95%</td>
+                <td>27.94%</td>
+                <td>1.079</td>
+                <td>0.963</td>
+                <td>0.653</td>
+                <td>9</td>
+              </tr>
+              <tr class="row-win">
+                <td>SSO 50/25/25 每季再平衡（對照）</td>
+                <td>+133.9%</td>
+                <td>+8.89%</td>
+                <td class="num-good">17.90%</td>
+                <td class="num-good">19.35%</td>
+                <td>0.845</td>
+                <td>0.765</td>
+                <td>0.460</td>
+                <td>39</td>
+              </tr>
+              <tr>
+                <td>SSO 60/20/20 每季再平衡（對照）</td>
+                <td>+159.0%</td>
+                <td>+10.01%</td>
+                <td>20.83%</td>
+                <td>22.50%</td>
+                <td>0.828</td>
+                <td>0.748</td>
+                <td>0.445</td>
+                <td>39</td>
+              </tr>
+              <tr class="row-ref">
+                <td>[參考] 2x QLD / 2x SSO Buy &amp; Hold</td>
+                <td>+1345% / +598%</td>
+                <td>+30.7% / +21.5%</td>
+                <td>63.7% / 59.3%</td>
+                <td>64.3% / 60.9%</td>
+                <td>0.814 / 0.719</td>
+                <td>0.760 / 0.675</td>
+                <td>0.478 / 0.353</td>
+                <td>0</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout good">
+          <div class="callout-title">多資產組合實測核心發現</div>
+          <ul>
+            <li><strong>固定權重分桶全面優於優先順序輪動</strong>：優先輪動在股市轉空時全倉切入黃金／美債，容易在股金同跌或股債雙殺時挨第二記悶棍（QLD 輪動版 MDD 反而惡化至 59.6%，手續費為分桶版 3 倍）。</li>
+            <li><strong>每季再平衡有效鎖住近 10 年回撤</strong>：防止 QLD 在牛市末期權重漂移至 80%+，使 <code>50/25/25</code> 盤中 MDD 壓低至 <strong>21.12%</strong>（Sharpe <strong>1.106</strong>）、<code>60/20/20</code> 壓低至 <strong>24.23%</strong>（CAGR <strong>+17.88%</strong>、Sharpe <strong>1.096</strong>）。</li>
+            <li><strong>全空頭防禦安全網</strong>：當三桶 AlphaTrend 同時翻空（如 2022 暴力升息），100% 資金自動撤退至 <code>BIL / SGOV</code> 短債收息，有效化解美債 40 年來最慘熊市（同期 IEF B&amp;H 年化僅 +1.00%）。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Section 9 -->
+      <section class="section" id="sec-9">
+        <div class="section-header">
+          <h2>09. 最終定版建議與實戰執行指南</h2>
+          <a class="back-top" href="#top">↑ 回到頂部</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>配置層級</th>
+                <th>最終建議設定</th>
+                <th>理由與注意事項</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>訊號引擎（嚴格固定）</td>
+                <td><code>AP = 14</code>、<code>coeff = 1.0</code>、<code>RSI</code>、<code>Original Cross</code>、<code>Long Only</code></td>
+                <td>跨 7 檔 1x/2x ETF 10～34 年全數維持 PF 2.1～2.9，零參數耦合</td>
+              </tr>
+              <tr>
+                <td>硬停損與逆波動縮倉</td>
+                <td><code>ATR Stop = Off</code>（或統一高原區 <code>3.5x</code>）、<code>Volatility Sizing = Off</code></td>
+                <td>避開 2.0～2.5x 參數懸崖；不縮減崩盤後大底抄底倉位</td>
+              </tr>
+              <tr class="row-win">
+                <td>黃金組合 A（積極成長平衡）</td>
+                <td><code>QLD(ByQQQ) 60% + GLD 20% + IEF 20%</code>（空手泊 <code>SGOV</code>，每季再平衡）</td>
+                <td>近 10 年 CAGR +17.88%、盤中 MDD 24.23%、Sharpe 1.096</td>
+              </tr>
+              <tr class="row-win">
+                <td>黃金組合 B（極致低回撤）</td>
+                <td><code>QLD(ByQQQ) 50% + GLD 25% + IEF 25%</code>（空手泊 <code>SGOV</code>，每季再平衡）</td>
+                <td>近 10 年 CAGR +15.47%、盤中 MDD 21.12%、Sharpe 1.106</td>
+              </tr>
+              <tr>
+                <td>實盤執行紀律</td>
+                <td>每日收盤後檢查 <code>QQQ / GLD / IEF</code> 日線訊號，次日開盤執行換倉</td>
+                <td>務必選用主交易所報價源（<code>NASDAQ:QQQ</code> / <code>AMEX:SPY</code> / <code>TWSE:0050</code>），並於每季首個交易日執行再平衡</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer>
+        ETF_DCA Quantitative Research · AlphaTrend Strategy &amp; Multi-Asset Portfolio Analysis · Generated 2026-12-25
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

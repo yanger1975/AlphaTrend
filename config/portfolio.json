@@ -1,0 +1,33 @@
+{
+  "portfolio_name": "AlphaTrend 多資產動能配置",
+  "cash_symbol": "BOXX",
+  "rebalance_freq": "Q",
+  "at_config": {
+    "ap": 14,
+    "coeff": 1.0,
+    "src": "close",
+    "no_volume_data": true,
+    "signal_mode": "Original Cross",
+    "trade_dir": "Long Only"
+  },
+  "assets": [
+    {
+      "symbol": "QLD",
+      "signal_symbol": "QQQ",
+      "weight": 0.6,
+      "label": "QLD(ByQQQ)"
+    },
+    {
+      "symbol": "GLD",
+      "signal_symbol": null,
+      "weight": 0.2,
+      "label": "GLD"
+    },
+    {
+      "symbol": "IEF",
+      "signal_symbol": null,
+      "weight": 0.2,
+      "label": "IEF"
+    }
+  ]
+}

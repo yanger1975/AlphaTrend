@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AlphaTrend 系統技術架構文件（TechStack）</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 18px 56px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    .container { max-width: 1024px; margin: 0 auto; }
+    h1 { margin-top: 0; color: var(--accent); }
+    h2 { margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin: 14px 0;
+    }
+    pre {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      font-size: 0.9rem;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); }
+    code { color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>AlphaTrend 獨立每日訊號系統 — 技術架構文件</h1>
+    <p>本文件說明 <code>AlphaTrend</code> 獨立專案的高階架構、模組職責、資料流、外部依賴、關鍵設計決策與擴充點。</p>
+
+    <h2>1. 高階系統架構</h2>
+    <div class="card">
+      <pre>cron-job.org (台灣時間 07:00 POST workflow_dispatch)
+        │
+        ▼
+GitHub Actions (.github/workflows/daily_alphatrend_signals.yml)
+  ├── Job: scan
+  │     ├── config/portfolio.json ──► portfolio_loader.py
+  │     ├── yfinance (auto_adjust=True) ──► data_fetcher.py
+  │     ├── indicators.py (AlphaTrend) ──► scanner.py
+  │     ├── dashboard.py ──► site/index.html + site/latest_signals.json
+  │     ├── notifier.py ──► Telegram Bot API (HTML)
+  │     └── upload-pages-artifact (dry_run=false 且 site 存在時)
+  └── Job: deploy (environment: github-pages)
+        └── actions/deploy-pages@v4 ──► GitHub Pages</pre>
+    </div>
+
+    <h2>2. 模組與職責分工</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>模組路徑</th><th>職責說明</th></tr></thead>
+        <tbody>
+          <tr><td><code>src/alphatrend/config.py</code></td><td>定義 <code>AlphaTrendConfig</code> 與參數驗證。</td></tr>
+          <tr><td><code>src/alphatrend/indicators.py</code></td><td>計算 Wilder RSI、SMA ATR、AlphaTrend / AT2、<code>orig_buy_trigger</code>、<code>orig_sell_trigger</code> 與 <code>state_dir</code>。</td></tr>
+          <tr><td><code>src/alphatrend/engine.py</code> / <code>metrics.py</code> / <code>portfolio.py</code></td><td>保留完整單一與多資產回測核心引擎及績效指標，供後續研究與回歸驗證。</td></tr>
+          <tr><td><code>src/alphatrend/portfolio_loader.py</code></td><td>載入與驗證 <code>config/portfolio.json</code>，自動正規化正權重並提供預設鎖定參數。</td></tr>
+          <tr><td><code>src/alphatrend/data_fetcher.py</code></td><td>獨立輕量 <code>yfinance(auto_adjust=True)</code> 載入器，扁平化 MultiIndex、去重並排序。</td></tr>
+          <tr><td><code>src/alphatrend/scanner.py</code></td><td>計算各標的持倉／空手狀態、開倉日與次日開盤價、未實現損益、進出參考點、跨季再平衡日與過舊旗標。</td></tr>
+          <tr><td><code>src/alphatrend/notifier.py</code></td><td>格式化 Telegram HTML 日報（含 <code>html.escape</code> 與安全逐行 4096 字元截斷）並處理推播例外。</td></tr>
+          <tr><td><code>src/alphatrend/dashboard.py</code></td><td>產出無外部 CDN 依賴的響應式單頁 HTML5 儀表板與 <code>latest_signals.json</code>。</td></tr>
+          <tr><td><code>scripts/run_daily_signals.py</code></td><td>CLI 主執行入口，串接完整流程並以退出碼 <code>0 / 1 / 2</code> 區分狀態。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>3. 外部依賴與 Python 套件</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>套件 / 服務</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code>pandas</code> / <code>numpy</code></td><td>時間序列對齊、向後填充（<code>ffill</code>）與向量化指標運算。</td></tr>
+          <tr><td><code>yfinance</code></td><td>取得美股 ETF 還原權息（Adjusted）日線 OHLCV。</td></tr>
+          <tr><td><code>requests</code></td><td>呼叫 Telegram Bot API <code>sendMessage</code>。</td></tr>
+          <tr><td><code>pytest</code> / <code>pyyaml</code></td><td>自動化單元測試、CLI 整合測試、工作流 YAML 與檔案格式規則驗證。</td></tr>
+          <tr><td>GitHub Actions &amp; Pages / <code>cron-job.org</code></td><td>外部精準排程觸發、無伺服器執行環境與靜態儀表板託管。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>4. 核心設計決策與理由</h2>
+    <div class="card">
+      <ul>
+        <li><strong>零參數耦合基準</strong>：鎖定原始 <code>AP=14, Coeff=1.0, RSI, Original Cross, Long Only</code>，避免每日最佳化導致過度擬合與訊號漂移。</li>
+        <li><strong>空手停泊 <code>BOXX</code></strong>：以箱型價差 ETF 取代傳統短債 ETF，降低非美投資人承受之 30% 美股配息預扣稅衝擊；抓取失敗時優雅降級為 <code>BOXX N/A</code>。</li>
+        <li><strong>外部精準排程（停用內建 <code>schedule</code>）</strong>：消除 GitHub Actions 公共排程隊列延遲，並透過 <code>dry_run</code> 輸入支援安全預覽且不污染正式 Pages。</li>
+        <li><strong>推播失敗不阻斷 Pages 部署</strong>：腳本先寫出 <code>site/index.html</code> 再推播 Telegram；推播失敗回傳退出碼 <code>2</code>，工作流仍完成 Pages 部署並以紅燈提醒檢查。</li>
+        <li><strong>5 年回溯暖機（<code>lookback_days=1825</code>）</strong>：避免 <code>last_dir</code> 路徑依賴在較短視窗下遺失長持倉開倉價或造成狀態偏差。</li>
+      </ul>
+    </div>
+
+    <h2>5. 已知限制與未來擴充點</h2>
+    <div class="card">
+      <ul>
+        <li><strong>資料源單一性</strong>：目前僅接 <code>yfinance</code>，未來可在 <code>data_fetcher.py</code> 抽象出備援行情源（如 Polygon / Tiingo）。</li>
+        <li><strong>通知管道擴充</strong>：<code>notifier.py</code> 與 <code>scanner.py</code> 完全解耦，未來可直接新增 LINE / Discord / Email 推播器而不改動掃描核心。</li>
+        <li><strong>多組合支援</strong>：透過 <code>--config</code> 與 <code>--output-dir</code> 即可對多份 JSON 配置產出獨立儀表板。</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
