@@ -24,7 +24,7 @@ pip install -r requirements.txt
 | `cash_symbol` | 空手停泊標的代碼（抓取失敗時降級顯示 `N/A`） | `"BOXX"` |
 | `rebalance_freq` | 再平衡週期：`"Q"`（每季）、`"Y"`（每年）或 `null` | `"Q"` |
 | `at_config` | AlphaTrend 參數物件（省略時自動套用鎖定預設基準） | `AP=14, coeff=1.0, RSI, Original Cross, Long Only` |
-| `assets[].symbol` | 實際交易標的代碼 | `QLD`, `GLD`, `IEF` |
+| `assets[].symbol` | 實際交易標的代碼 | `QLD`, `GLD`, `DIVB` |
 | `assets[].signal_symbol` | 訊號參考標的（選填；`null` 或省略代表自算訊號） | `QQQ`（僅 `QLD`） |
 | `assets[].weight` | 目標權重（必須 `> 0`；總和不為 `1` 時自動正規化） | `0.6`, `0.2`, `0.2` |
 | `assets[].label` | 顯示名稱（省略時自動組裝為 `symbol` 或 `symbol(BySignal)`） | `QLD(ByQQQ)` 等 |

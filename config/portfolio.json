@@ -24,10 +24,10 @@
       "label": "GLD"
     },
     {
-      "symbol": "IEF",
+      "symbol": "DIVB",
       "signal_symbol": null,
       "weight": 0.2,
-      "label": "IEF"
+      "label": "DIVB"
     }
   ]
 }

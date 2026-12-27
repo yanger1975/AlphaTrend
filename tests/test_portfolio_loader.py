@@ -27,7 +27,7 @@ def test_load_default_portfolio_json():
     settings = load_portfolio_settings(ROOT / "config" / "portfolio.json")
     assert settings.cash_symbol == "BOXX"
     assert settings.rebalance_freq == "Q"
-    assert [a.symbol for a in settings.assets] == ["QLD", "GLD", "IEF"]
+    assert [a.symbol for a in settings.assets] == ["QLD", "GLD", "DIVB"]
     assert settings.assets[0].signal_symbol == "QQQ"
     assert settings.assets[1].signal_symbol is None
     assert settings.assets[2].signal_symbol is None
