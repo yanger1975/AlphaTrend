@@ -78,7 +78,7 @@ GitHub Actions (.github/workflows/daily_alphatrend_signals.yml)
           <tr><td><code>src/alphatrend/indicators.py</code></td><td>計算 Wilder RSI、SMA ATR、AlphaTrend / AT2、<code>orig_buy_trigger</code>、<code>orig_sell_trigger</code> 與 <code>state_dir</code>。</td></tr>
           <tr><td><code>src/alphatrend/engine.py</code> / <code>metrics.py</code> / <code>portfolio.py</code></td><td>保留完整單一與多資產回測核心引擎及績效指標，供後續研究與回歸驗證。</td></tr>
           <tr><td><code>src/alphatrend/portfolio_loader.py</code></td><td>載入與驗證 <code>config/portfolio.json</code>，自動正規化正權重並提供預設鎖定參數。</td></tr>
-          <tr><td><code>src/alphatrend/data_fetcher.py</code></td><td>獨立輕量 <code>yfinance(auto_adjust=True)</code> 載入器，扁平化 MultiIndex、去重並排序。</td></tr>
+          <tr><td><code>src/alphatrend/data_fetcher.py</code></td><td>獨立輕量 <code>yfinance(auto_adjust=True)</code> 載入器，支援 <code>data/*.csv</code> 本機增量快取與除權息溯及調整自動重抓。</td></tr>
           <tr><td><code>src/alphatrend/scanner.py</code></td><td>計算各標的持倉／空手狀態、開倉日與次日開盤價、未實現損益、進出參考點、跨季再平衡日與過舊旗標。</td></tr>
           <tr><td><code>src/alphatrend/notifier.py</code></td><td>格式化 Telegram HTML 日報（含 <code>html.escape</code> 與安全逐行 4096 字元截斷）並處理推播例外。</td></tr>
           <tr><td><code>src/alphatrend/dashboard.py</code></td><td>產出無外部 CDN 依賴的響應式單頁 HTML5 儀表板與 <code>latest_signals.json</code>。</td></tr>

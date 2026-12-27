@@ -36,7 +36,7 @@ def test_workflow_is_dispatch_only_with_pages_deploy_job():
 def test_text_files_are_crlf_utf8_no_bom_no_trailing_whitespace():
     exts = {".py", ".md", ".html", ".yml", ".json", ".ini", ".txt", ".pine"}
     names = {".gitignore", ".gitattributes"}
-    excluded = {".git", "site", "__pycache__", ".pytest_cache", ".superpowers"}
+    excluded = {".git", "site", "data", "__pycache__", ".pytest_cache", ".superpowers"}
 
     for p in ROOT.rglob("*"):
         if not p.is_file():

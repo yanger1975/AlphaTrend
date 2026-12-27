@@ -40,6 +40,8 @@ pip install -r requirements.txt
 | `--dry-run` | 僅於終端機預覽 Telegram 日報並產出站台，不發送 HTTP 推播 | `false` |
 | `--pages-url URL` | 附於 Telegram 日報底部的儀表板網址（優先於 `PAGES_URL`） | 無 |
 | `--lookback-days N` | `yfinance` 回溯日曆天數 | `1825` |
+| `--cache-dir DIR` | 本機股價 CSV 增量快取目錄（僅下載缺少的新交易日；偵測到除權息調整會自動重抓） | `data` |
+| `--no-cache` | 停用本機快取，每次皆完整重新下載 | `false` |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot Token（非 `--dry-run` 時必填） | 無 |
 | `TELEGRAM_CHAT_ID` | Telegram 接收者 Chat ID（非 `--dry-run` 時必填） | 無 |
 | `PAGES_URL` | GitHub Pages 儀表板網址環境變數 | 無 |

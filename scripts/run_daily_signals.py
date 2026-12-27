@@ -56,6 +56,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=1825,
         help="歷史價格回溯日曆天數（預設：1825）",
     )
+    parser.add_argument(
+        "--cache-dir",
+        default=str(REPO_ROOT / "data"),
+        help="本機股價 CSV 增量快取目錄（預設：data）",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="停用本機快取，每次皆直接從 yfinance 下載完整歷史資料",
+    )
     return parser
 
 
@@ -71,10 +81,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         if asset.signal_symbol and asset.signal_symbol not in required_symbols:
             required_symbols.append(asset.signal_symbol)
 
+    cache_dir = None if args.no_cache else args.cache_dir
     price_map: Dict[str, pd.DataFrame] = {}
     for sym in required_symbols:
         try:
-            price_map[sym] = fetch_adjusted_ohlcv(sym, lookback_days=args.lookback_days)
+            price_map[sym] = fetch_adjusted_ohlcv(
+                sym,
+                lookback_days=args.lookback_days,
+                cache_dir=cache_dir,
+            )
         except Exception as exc:
             logger.error("核心標的 %s 資料抓取失敗：%s", sym, exc)
             return 1
@@ -84,6 +99,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             price_map[settings.cash_symbol] = fetch_adjusted_ohlcv(
                 settings.cash_symbol,
                 lookback_days=args.lookback_days,
+                cache_dir=cache_dir,
             )
         except Exception as exc:
             logger.warning("停泊標的 %s 資料抓取失敗，將降級為 N/A：%s", settings.cash_symbol, exc)

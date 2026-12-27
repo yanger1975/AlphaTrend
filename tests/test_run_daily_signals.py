@@ -33,7 +33,7 @@ def _synthetic_ohlcv(base: float = 100.0, n: int = 80) -> pd.DataFrame:
 
 
 def _mock_fetcher(fail_symbol=None):
-    def _fetch(symbol: str, lookback_days: int = 1825, end_date=None) -> pd.DataFrame:
+    def _fetch(symbol: str, lookback_days: int = 1825, end_date=None, cache_dir=None, force_refresh=False) -> pd.DataFrame:
         if fail_symbol and symbol == fail_symbol:
             raise ValueError(f"模擬抓取失敗: {symbol}")
         bases = {"QLD": 90.0, "QQQ": 480.0, "GLD": 260.0, "IEF": 94.0, "BOXX": 110.0}
